@@ -9,6 +9,8 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
+import java.sql.Date;
+
 
 public class BookingDAO {
 
@@ -247,4 +249,110 @@ public class BookingDAO {
 
         return booking;
     }
+    public int createBookingAtomic(int userId, int slotId, Date bookingDate)
+        throws SQLException {
+
+    String lockSlotSQL =
+            "SELECT S_STATUS FROM SLOT WHERE SLOT_ID = ? FOR UPDATE";
+
+    String insertBookingSQL =
+            "INSERT INTO BOOKING " +
+            "(BOOKING_ID, USER_ID, SLOT_ID, BOOKING_DATE, B_STATUS) " +
+            "VALUES (SEQ_BOOKING.NEXTVAL, ?, ?, ?, ?)";
+
+    String getBookingIdSQL =
+            "SELECT SEQ_BOOKING.CURRVAL FROM DUAL";
+
+    String updateSlotSQL =
+            "UPDATE SLOT SET S_STATUS = 'booked' " +
+            "WHERE SLOT_ID = ?";
+
+    try (Connection connection = DBconnection.getConnection()) {
+
+        connection.setAutoCommit(false);
+
+        try {
+
+            // 1. Lock the slot row
+            String slotStatus;
+
+            try (PreparedStatement lockStatement =
+                         connection.prepareStatement(lockSlotSQL)) {
+
+                lockStatement.setInt(1, slotId);
+
+                try (ResultSet rs = lockStatement.executeQuery()) {
+
+                    if (!rs.next()) {
+                        throw new SQLException("Slot does not exist.");
+                    }
+
+                    slotStatus = rs.getString("S_STATUS");
+                }
+            }
+
+            // 2. Verify availability
+            if (slotStatus == null ||
+                    !slotStatus.equalsIgnoreCase("available")) {
+
+                throw new SQLException(
+                        "Selected slot is not available."
+                );
+            }
+
+            // 3. Insert PENDING booking
+            try (PreparedStatement insertStatement =
+                         connection.prepareStatement(insertBookingSQL)) {
+
+                insertStatement.setInt(1, userId);
+                insertStatement.setInt(2, slotId);
+                insertStatement.setDate(3, bookingDate);
+                insertStatement.setString(4, "PENDING");
+
+                insertStatement.executeUpdate();
+            }
+
+            // 4. Retrieve generated booking ID
+            int bookingId;
+
+            try (PreparedStatement idStatement =
+                         connection.prepareStatement(getBookingIdSQL);
+                 ResultSet rs = idStatement.executeQuery()) {
+
+                if (!rs.next()) {
+                    throw new SQLException(
+                            "Could not retrieve booking ID."
+                    );
+                }
+
+                bookingId = rs.getInt(1);
+            }
+
+            // 5. Mark slot as booked
+            try (PreparedStatement updateStatement =
+                         connection.prepareStatement(updateSlotSQL)) {
+
+                updateStatement.setInt(1, slotId);
+
+                int updatedRows = updateStatement.executeUpdate();
+
+                if (updatedRows != 1) {
+                    throw new SQLException(
+                            "Could not reserve selected slot."
+                    );
+                }
+            }
+
+            // 6. Commit both changes together
+            connection.commit();
+
+            return bookingId;
+
+        } catch (SQLException | RuntimeException e) {
+
+            connection.rollback();
+            throw e;
+        }
+    }
+}
 }

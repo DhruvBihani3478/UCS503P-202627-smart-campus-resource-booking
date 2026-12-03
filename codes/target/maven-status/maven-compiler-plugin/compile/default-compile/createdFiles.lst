@@ -1,6 +1,7 @@
 com\smartcampus\dao\BookingDAO.class
 com\smartcampus\filter\AuthenticationFilter.class
 com\smartcampus\service\AuthServiceTest.class
+com\smartcampus\filter\SpaRoutingFilter.class
 com\smartcampus\util\PasswordUtil.class
 com\smartcampus\service\AdminService.class
 com\smartcampus\servlet\SlotServlet.class

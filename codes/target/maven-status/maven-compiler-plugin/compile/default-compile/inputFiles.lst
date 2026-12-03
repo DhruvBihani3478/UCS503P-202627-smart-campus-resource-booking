@@ -9,6 +9,7 @@ D:\Smart_Campus_Resource_Booking_System\UCS503P-202627-smart-campus-resource-boo
 D:\Smart_Campus_Resource_Booking_System\UCS503P-202627-smart-campus-resource-booking\codes\src\main\java\com\smartcampus\dao\UserDAO.java
 D:\Smart_Campus_Resource_Booking_System\UCS503P-202627-smart-campus-resource-booking\codes\src\main\java\com\smartcampus\dao\UserDAOTest.java
 D:\Smart_Campus_Resource_Booking_System\UCS503P-202627-smart-campus-resource-booking\codes\src\main\java\com\smartcampus\filter\AuthenticationFilter.java
+D:\Smart_Campus_Resource_Booking_System\UCS503P-202627-smart-campus-resource-booking\codes\src\main\java\com\smartcampus\filter\SpaRoutingFilter.java
 D:\Smart_Campus_Resource_Booking_System\UCS503P-202627-smart-campus-resource-booking\codes\src\main\java\com\smartcampus\model\Booking.java
 D:\Smart_Campus_Resource_Booking_System\UCS503P-202627-smart-campus-resource-booking\codes\src\main\java\com\smartcampus\model\Department.java
 D:\Smart_Campus_Resource_Booking_System\UCS503P-202627-smart-campus-resource-booking\codes\src\main\java\com\smartcampus\model\Resource.java

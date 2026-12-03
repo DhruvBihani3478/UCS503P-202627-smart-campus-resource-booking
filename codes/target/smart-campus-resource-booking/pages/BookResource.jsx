@@ -1,247 +1,371 @@
-import { useEffect, useState } from "react";
-import api from "../services/api";
-import { useNavigate } from "react-router-dom"
+
+import { useEffect, useMemo, useState } from "react"
+import { useNavigate, useParams } from "react-router-dom"
+import api from "../src/services/api.js"
 import {
   ArrowLeft,
   CalendarDays,
   Clock,
   Users,
-  MapPin,
-  CheckCircle2
+  CheckCircle2,
+  Building2,
+  LoaderCircle,
+  CalendarCheck,
+  ShieldCheck,
+  AlertCircle
 } from "lucide-react"
 
 function BookResource() {
   const navigate = useNavigate()
+  const { id: resourceId } = useParams()
 
   const [date, setDate] = useState("")
   const [time, setTime] = useState("")
   const [purpose, setPurpose] = useState("")
   const [participants, setParticipants] = useState("")
-  const [slots, setSlots] = useState([]);
-  const [loadingSlots, setLoadingSlots] = useState(false);
-  const [apiError, setApiError] = useState("");
-  const [selectedSlot, setSelectedSlot] = useState(null);
-  // Read the actual resource ID from the URL, e.g. ?resourceId=1
-const resourceId = new URLSearchParams(window.location.search)
-  .get("resourceId");
 
-useEffect(() => {
-  if (!resourceId) {
-    setApiError("Resource ID is missing. Please select a resource first.");
-    return;
-  }
+  const [slots, setSlots] = useState([])
+  const [loadingSlots, setLoadingSlots] = useState(true)
+  const [submitting, setSubmitting] = useState(false)
+  const [apiError, setApiError] = useState("")
+  const [selectedSlot, setSelectedSlot] = useState(null)
 
-  setLoadingSlots(true);
-  setApiError("");
+  const today = new Date()
 
-  api.get("/slots", {
-    params: {
-      resourceId,
-      available: true,
-    },
-  })
-    .then((response) => {
-      setSlots(response.data.slots || []);
+  const minDate = [
+    today.getFullYear(),
+    String(today.getMonth() + 1).padStart(2, "0"),
+    String(today.getDate()).padStart(2, "0")
+  ].join("-")
+
+  useEffect(() => {
+    if (!resourceId) {
+      setApiError("Resource ID is missing.")
+      setLoadingSlots(false)
+      return
+    }
+
+    let cancelled = false
+
+    const loadSlots = async () => {
+      try {
+        setLoadingSlots(true)
+        setApiError("")
+
+        const response = await api.get("/slots", {
+          params: {
+            resourceId,
+            available: true
+          }
+        })
+
+        if (!cancelled) {
+          console.log("Resource ID:", resourceId)
+          console.log("Slots API response:", response.data)
+
+          setSlots(response.data.slots || [])
+        }
+      } catch (error) {
+        console.error("Unable to load slots:", error)
+
+        if (!cancelled) {
+          setApiError(
+            error.response?.data?.error ||
+            "Unable to load available slots. Please try again."
+          )
+        }
+      } finally {
+        if (!cancelled) setLoadingSlots(false)
+      }
+    }
+
+    loadSlots()
+
+    return () => {
+      cancelled = true
+    }
+  }, [resourceId])
+
+  const displayedSlots = useMemo(() => {
+    if (!date) return slots
+
+    return slots.filter((slot) => {
+      if (!slot.date) return true
+      return String(slot.date).slice(0, 10) === date
     })
-    .catch((error) => {
-      console.error("Unable to load slots:", error);
-      setApiError("Unable to load available slots. Please try again.");
-    })
-    .finally(() => {
-      setLoadingSlots(false);
-    });
-}, [resourceId]);
+  }, [slots, date])
 
-  // Submit and save the booking
-  const handleSubmit = async (e) => {
-  e.preventDefault();
-  setApiError("");
-
-  if (!date || !time || !purpose.trim() || !participants) {
-    setApiError("Please fill in all the fields.");
-    return;
+  const handleDateChange = (newDate) => {
+    setDate(newDate)
+    setTime("")
+    setSelectedSlot(null)
   }
 
-  const participantCount = Number(participants);
+  const handleSlotSelect = (slot) => {
+    setTime(String(slot.slotId))
+    setSelectedSlot(slot)
 
-  if (
-    !Number.isInteger(participantCount) ||
-    participantCount < 1 ||
-    participantCount > 60
-  ) {
-    setApiError("Participants must be between 1 and 60.");
-    return;
+    if (slot.date) {
+      setDate(String(slot.date).slice(0, 10))
+    }
   }
 
-  const selectedDate = new Date(`${date}T00:00:00`);
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
+  const handleSubmit = async (event) => {
+    event.preventDefault()
+    setApiError("")
 
-  if (selectedDate < today) {
-    setApiError("Please select today or a future date.");
-    return;
+    if (!date || !time || !purpose.trim() || !participants) {
+      setApiError("Please complete all required fields.")
+      return
+    }
+
+    const participantCount = Number(participants)
+
+    if (!Number.isInteger(participantCount) || participantCount < 1) {
+      setApiError("Enter a valid participant count.")
+      return
+    }
+
+    if (date < minDate) {
+      setApiError("Please select today or a future date.")
+      return
+    }
+
+    if (!selectedSlot) {
+      setApiError("Please select an available time slot.")
+      return
+    }
+
+    try {
+      setSubmitting(true)
+
+      const formData = new URLSearchParams()
+      formData.append("slotId", String(selectedSlot.slotId))
+      formData.append("bookingDate", date)
+
+      await api.post("/bookings", formData, {
+        headers: {
+          "Content-Type": "application/x-www-form-urlencoded"
+        }
+      })
+
+      navigate("/bookings")
+    } catch (error) {
+      console.error("Booking submission failed:", error)
+
+      setApiError(
+        error.response?.data?.error ||
+        "Booking submission failed. Please try again."
+      )
+    } finally {
+      setSubmitting(false)
+    }
   }
-
-  if (!resourceId) {
-    setApiError("Resource ID is missing.");
-    return;
-  }
-
-  try {
-    const formData = new URLSearchParams();
-    formData.append("slotId", String(time));
-    formData.append("bookingDate", date);
-
-    await api.post("/bookings", formData, {
-      headers: {
-        "Content-Type": "application/x-www-form-urlencoded",
-      },
-    });
-
-    alert("Booking request submitted successfully!");
-    navigate("/bookings");
-  } catch (error) {
-    console.error("Unable to create booking:", error);
-
-    setApiError(
-      error.response?.data?.error ||
-      "Could not submit the booking. Please try again."
-    );
-  }
-};
 
   return (
-    <div className="max-w-5xl mx-auto">
+    <div className="mx-auto max-w-6xl space-y-7 pb-10">
 
-      {/* Back Button */}
+      {/* Back navigation */}
       <button
         type="button"
-        onClick={() => {
-  setTime(String(slot.slotId));
-  setSelectedSlot(slot);
-
-  if (slot.date) {
-    setDate(String(slot.date).slice(0, 10));
-  }
-}}
-        className="flex items-center gap-2 text-sm font-semibold text-slate-500 hover:text-blue-600 transition mb-6"
+        onClick={() => navigate(`/resources/${resourceId}`)}
+        className="inline-flex items-center gap-2 text-sm font-semibold text-slate-500 transition hover:text-blue-600"
       >
         <ArrowLeft size={18} />
-        Back to Resource
+        Back to resource
       </button>
 
-      {/* Header */}
-      <div className="mb-8">
-        <h1 className="text-3xl font-bold text-slate-900">
-          Book Computer Lab 101
+      {/* Page heading */}
+      <div className="rounded-2xl bg-gradient-to-r from-blue-700 via-blue-600 to-indigo-600 p-6 text-white shadow-sm sm:p-8">
+        <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-white/15">
+          <CalendarCheck size={25} />
+        </div>
+
+        <p className="text-sm font-semibold text-blue-100">
+          Resource Reservation
+        </p>
+
+        <h1 className="mt-2 text-3xl font-bold tracking-tight">
+          Book a Resource
         </h1>
 
-        <p className="text-slate-500 mt-2">
-          Select your preferred date and time and provide the booking details.
+        <p className="mt-2 max-w-2xl text-sm leading-6 text-blue-100 sm:text-base">
+          Choose your preferred date and available time slot to submit a booking request.
         </p>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+      {/* Main layout */}
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-3">
 
-        {/* Booking Form */}
-        <div className="md:col-span-2">
+        {/* Booking form */}
+        <div className="lg:col-span-2">
           <form
             onSubmit={handleSubmit}
-            className="bg-white border border-slate-200 rounded-2xl p-7"
+            className="space-y-7 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-7"
           >
+
+            <div className="border-b border-slate-100 pb-5">
+              <h2 className="text-xl font-bold text-slate-900">
+                Reservation Details
+              </h2>
+
+              <p className="mt-1 text-sm text-slate-500">
+                Complete the details below to continue.
+              </p>
+            </div>
+
+            {/* Error */}
             {apiError && (
-  <div
-    role="alert"
-    className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-700"
-  >
-    {apiError}
-  </div>
-)}
+              <div
+                role="alert"
+                className="flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700"
+              >
+                <AlertCircle size={19} className="mt-0.5 shrink-0" />
+                <span>{apiError}</span>
+              </div>
+            )}
+
             {/* Date */}
-            <div className="mb-6">
+            <div>
               <label
                 htmlFor="booking-date"
-                className="block text-sm font-semibold text-slate-700 mb-2"
+                className="mb-2 block text-sm font-semibold text-slate-700"
               >
-                Booking Date
+                Booking date
               </label>
 
               <div className="relative">
                 <CalendarDays
-                  size={20}
+                  size={18}
                   className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400"
                 />
 
                 <input
                   id="booking-date"
                   type="date"
+                  min={minDate}
                   value={date}
-                  onChange={(e) => setDate(e.target.value)}
-                  min={new Date().toLocaleDateString("en-CA")}
+                  onChange={(event) =>
+                    handleDateChange(event.target.value)
+                  }
                   required
-                  className="w-full pl-11 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 py-3.5 pl-11 pr-4 text-sm outline-none transition focus:border-blue-400 focus:bg-white focus:ring-4 focus:ring-blue-50"
                 />
               </div>
+
+              <p className="mt-2 text-xs text-slate-400">
+                Select today or a future date.
+              </p>
             </div>
 
-            {/* Available Time Slots */}
-<div className="mb-6">
-  <label className="block text-sm font-semibold text-slate-700 mb-3">
-    Select Time Slot
-  </label>
+            {/* Available slots */}
+            <div>
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h3 className="text-sm font-semibold text-slate-700">
+                    Available time slots
+                  </h3>
 
-  {loadingSlots && (
-    <p className="text-sm text-slate-500">Loading available slots...</p>
-  )}
+                  <p className="mt-1 text-xs text-slate-500">
+                    Select one slot for your reservation.
+                  </p>
+                </div>
 
-  {!loadingSlots && slots.length === 0 && !apiError && (
-    <p className="text-sm text-slate-500">
-      No available slots found for this resource.
-    </p>
-  )}
+                {selectedSlot && (
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-700">
+                    <CheckCircle2 size={14} />
+                    Slot selected
+                  </span>
+                )}
+              </div>
 
-  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-    {slots.map((slot) => (
-      <button
-        type="button"
-        key={slot.slotId}
-        aria-pressed={String(time) === String(slot.slotId)}
-        onClick={() => {
-          setTime(String(slot.slotId));
-          if (slot.date) setDate(String(slot.date).slice(0, 10));
-        }}
-        className={`flex items-center gap-3 p-4 rounded-xl border text-sm font-medium transition ${
-          String(time) === String(slot.slotId)
-            ? "border-blue-600 bg-blue-50 text-blue-700"
-            : "border-slate-200 text-slate-600 hover:border-blue-300"
-        }`}
-      >
-        <Clock size={18} />
+              {loadingSlots ? (
+                <div className="flex items-center justify-center gap-3 rounded-xl border border-slate-200 bg-slate-50 p-8 text-sm text-slate-500">
+                  <LoaderCircle size={20} className="animate-spin text-blue-600" />
+                  Loading available slots...
+                </div>
+              ) : displayedSlots.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-8 text-center">
+                  <Clock
+                    className="mx-auto text-slate-400"
+                    size={30}
+                  />
 
-        <span>
-          {slot.startTime} - {slot.endTime}
-          {slot.date ? ` (${String(slot.date).slice(0, 10)})` : ""}
-        </span>
+                  <p className="mt-3 font-semibold text-slate-700">
+                    No slots available
+                  </p>
 
-        {String(time) === String(slot.slotId) && (
-          <CheckCircle2 size={18} className="ml-auto shrink-0" />
-        )}
-      </button>
-    ))}
-  </div>
-</div>
+                  <p className="mt-1 text-sm text-slate-500">
+                    Try another date or check again later.
+                  </p>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  {displayedSlots.map((slot) => {
+                    const active =
+                      String(time) === String(slot.slotId)
+
+                    return (
+                      <button
+                        key={slot.slotId}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => handleSlotSelect(slot)}
+                        className={`flex items-center justify-between gap-3 rounded-xl border p-4 text-left transition ${
+                          active
+                            ? "border-blue-500 bg-blue-50 ring-2 ring-blue-100"
+                            : "border-slate-200 bg-white hover:border-blue-300 hover:bg-slate-50"
+                        }`}
+                      >
+                        <div className="flex min-w-0 items-center gap-3">
+                          <div
+                            className={`rounded-lg p-2.5 ${
+                              active
+                                ? "bg-blue-100 text-blue-700"
+                                : "bg-slate-100 text-slate-500"
+                            }`}
+                          >
+                            <Clock size={18} />
+                          </div>
+
+                          <div className="min-w-0">
+                            <p className="truncate text-sm font-semibold text-slate-800">
+                              {slot.startTime} – {slot.endTime}
+                            </p>
+
+                            {slot.date && (
+                              <p className="mt-1 text-xs text-slate-500">
+                                {String(slot.date).slice(0, 10)}
+                              </p>
+                            )}
+                          </div>
+                        </div>
+
+                        {active && (
+                          <CheckCircle2
+                            size={20}
+                            className="shrink-0 text-blue-600"
+                          />
+                        )}
+                      </button>
+                    )
+                  })}
+                </div>
+              )}
+            </div>
+
             {/* Participants */}
-            <div className="mb-6">
+            <div>
               <label
                 htmlFor="participants"
-                className="block text-sm font-semibold text-slate-700 mb-2"
+                className="mb-2 block text-sm font-semibold text-slate-700"
               >
-                Number of Participants
+                Number of participants
               </label>
 
               <div className="relative">
                 <Users
-                  size={20}
+                  size={18}
                   className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400"
                 />
 
@@ -249,184 +373,202 @@ useEffect(() => {
                   id="participants"
                   type="number"
                   min="1"
-                  max="60"
                   step="1"
                   value={participants}
-                  onChange={(e) => setParticipants(e.target.value)}
-                  placeholder="e.g. 30"
+                  onChange={(event) =>
+                    setParticipants(event.target.value)
+                  }
+                  placeholder="Enter participant count"
                   required
-                  className="w-full pl-11 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 py-3.5 pl-11 pr-4 text-sm outline-none transition focus:border-blue-400 focus:bg-white focus:ring-4 focus:ring-blue-50"
                 />
               </div>
-
-              <p className="text-xs text-slate-400 mt-2">
-                Maximum capacity: 60 students
-              </p>
             </div>
 
             {/* Purpose */}
-            <div className="mb-7">
-              <label
-                htmlFor="purpose"
-                className="block text-sm font-semibold text-slate-700 mb-2"
-              >
-                Purpose of Booking
-              </label>
+            <div>
+              <div className="mb-2 flex items-center justify-between gap-3">
+                <label
+                  htmlFor="purpose"
+                  className="block text-sm font-semibold text-slate-700"
+                >
+                  Purpose of booking
+                </label>
+
+                <span className="text-xs text-slate-400">
+                  {purpose.length}/500
+                </span>
+              </div>
 
               <textarea
                 id="purpose"
                 value={purpose}
-                onChange={(e) => setPurpose(e.target.value)}
+                onChange={(event) =>
+                  setPurpose(event.target.value)
+                }
                 rows={4}
                 maxLength={500}
-                placeholder="Explain why you need this resource..."
+                placeholder="Describe the purpose of your reservation..."
                 required
-                className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl outline-none focus:ring-2 focus:ring-blue-500 resize-none"
+                className="w-full resize-y rounded-xl border border-slate-200 bg-slate-50 px-4 py-3.5 text-sm outline-none transition focus:border-blue-400 focus:bg-white focus:ring-4 focus:ring-blue-50"
               />
-
-              <p className="text-xs text-slate-400 mt-1">
-                {purpose.length}/500 characters
-              </p>
             </div>
 
             {/* Submit */}
-            <button
-              type="submit"
-              className="w-full bg-blue-600 text-white py-3.5 rounded-xl font-semibold hover:bg-blue-700 transition"
-            >
-              Submit Booking Request
-            </button>
+            <div className="border-t border-slate-100 pt-5">
+              <button
+                type="submit"
+                disabled={
+                  submitting ||
+                  loadingSlots ||
+                  !selectedSlot
+                }
+                className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 py-3.5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-slate-300"
+              >
+                {submitting ? (
+                  <>
+                    <LoaderCircle
+                      size={18}
+                      className="animate-spin"
+                    />
+                    Submitting request...
+                  </>
+                ) : (
+                  <>
+                    Submit booking request
+                    <CheckCircle2 size={18} />
+                  </>
+                )}
+              </button>
 
+              <p className="mt-3 text-center text-xs text-slate-400">
+                Please review your selected date and time before submitting.
+              </p>
+            </div>
           </form>
         </div>
 
         {/* Booking Summary */}
-        <div>
-          <div className="bg-slate-950 text-white rounded-2xl p-6 md:sticky md:top-6">
+        <aside className="h-fit overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm lg:sticky lg:top-6">
 
-            <p className="text-sm text-slate-400">
-              Booking Summary
-            </p>
-
-            <h2 className="text-xl font-bold mt-2">
-              Computer Lab 101
-            </h2>
-
-            <div className="space-y-5 mt-7">
-
-              {/* Location */}
-              <div className="flex gap-3">
-                <MapPin
-                  size={19}
-                  className="text-blue-400 shrink-0"
-                />
-
-                <div>
-                  <p className="text-xs text-slate-400">
-                    Location
-                  </p>
-
-                  <p className="text-sm mt-1">
-                    Block A, 2nd Floor
-                  </p>
-                </div>
+          <div className="bg-slate-950 p-6 text-white">
+            <div className="flex items-center gap-3">
+              <div className="rounded-xl bg-white/10 p-3 text-blue-300">
+                <Building2 size={23} />
               </div>
 
-              {/* Date */}
-              <div className="flex gap-3">
-                <CalendarDays
-                  size={19}
-                  className="text-blue-400 shrink-0"
-                />
+              <div>
+                <p className="text-xs text-slate-400">
+                  Resource
+                </p>
 
-                <div>
-                  <p className="text-xs text-slate-400">
-                    Date
-                  </p>
-
-                  <p className="text-sm mt-1">
-                    {date
-                      ? new Date(`${date}T00:00:00`).toLocaleDateString(
-                          "en-US",
-                          {
-                            year: "numeric",
-                            month: "long",
-                            day: "numeric"
-                          }
-                        )
-                      : "Not selected"}
-                  </p>
-                </div>
+                <h2 className="font-bold">
+                  Resource #{resourceId}
+                </h2>
               </div>
-
-              {/* Time */}
-              <div className="flex gap-3">
-                <Clock
-                  size={19}
-                  className="text-blue-400 shrink-0"
-                />
-
-                <div>
-                  <p className="text-xs text-slate-400">
-                    Time
-                  </p>
-
-                  <p className="text-sm mt-1">
-                    {selectedSlot
-  ? `${selectedSlot.startTime} - ${selectedSlot.endTime}`
-  : "Not selected"}
-                  </p>
-                </div>
-              </div>
-
-              {/* Participants */}
-              <div className="flex gap-3">
-                <Users
-                  size={19}
-                  className="text-blue-400 shrink-0"
-                />
-
-                <div>
-                  <p className="text-xs text-slate-400">
-                    Participants
-                  </p>
-
-                  <p className="text-sm mt-1">
-                    {participants || "Not specified"}
-                  </p>
-                </div>
-              </div>
-
-              {/* Purpose */}
-              {purpose.trim() && (
-                <div>
-                  <p className="text-xs text-slate-400">
-                    Purpose
-                  </p>
-
-                  <p className="text-sm mt-1 break-words">
-                    {purpose}
-                  </p>
-                </div>
-              )}
-
             </div>
 
-            {/* Approval Notice */}
-            <div className="border-t border-slate-800 mt-7 pt-5">
-              <div className="flex items-center gap-2 text-sm text-green-400">
-                <CheckCircle2 size={18} />
+            <div className="mt-6 rounded-xl bg-white/5 p-4">
+              <p className="text-xs text-slate-400">
+                Reservation status
+              </p>
 
-                Booking requires approval
-              </div>
-
-              <p className="text-xs text-slate-400 mt-2">
-                Your request will be submitted as Pending and will require approval from the resource administrator.
+              <p className="mt-1 text-sm font-semibold text-blue-300">
+                {selectedSlot
+                  ? "Ready to submit"
+                  : "Awaiting selection"}
               </p>
             </div>
-
           </div>
-        </div>
+
+          <div className="space-y-5 p-6">
+
+            <h3 className="text-sm font-bold text-slate-900">
+              Booking Summary
+            </h3>
+
+            <div className="flex gap-3">
+              <CalendarDays
+                size={18}
+                className="shrink-0 text-blue-600"
+              />
+
+              <div>
+                <p className="text-xs text-slate-500">
+                  Booking date
+                </p>
+
+                <p className="mt-1 break-words text-sm font-medium text-slate-800">
+                  {date || "Not selected"}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex gap-3">
+              <Clock
+                size={18}
+                className="shrink-0 text-blue-600"
+              />
+
+              <div>
+                <p className="text-xs text-slate-500">
+                  Time slot
+                </p>
+
+                <p className="mt-1 text-sm font-medium text-slate-800">
+                  {selectedSlot
+                    ? `${selectedSlot.startTime} – ${selectedSlot.endTime}`
+                    : "Not selected"}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex gap-3">
+              <Users
+                size={18}
+                className="shrink-0 text-blue-600"
+              />
+
+              <div>
+                <p className="text-xs text-slate-500">
+                  Participants
+                </p>
+
+                <p className="mt-1 text-sm font-medium text-slate-800">
+                  {participants || "Not specified"}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex gap-3">
+              <Building2
+                size={18}
+                className="shrink-0 text-blue-600"
+              />
+
+              <div>
+                <p className="text-xs text-slate-500">
+                  Resource ID
+                </p>
+
+                <p className="mt-1 text-sm font-medium text-slate-800">
+                  {resourceId || "Unavailable"}
+                </p>
+              </div>
+            </div>
+
+            <div className="border-t border-slate-100 pt-5">
+              <div className="flex items-center gap-2 text-sm font-semibold text-amber-700">
+                <ShieldCheck size={17} />
+                Approval may be required
+              </div>
+
+              <p className="mt-2 text-xs leading-5 text-slate-500">
+                Your request will be handled according to the campus booking approval process.
+              </p>
+            </div>
+          </div>
+        </aside>
 
       </div>
     </div>

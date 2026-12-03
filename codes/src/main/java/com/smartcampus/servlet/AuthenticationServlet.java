@@ -12,11 +12,15 @@ import javax.servlet.http.HttpSession;
 
 import java.io.IOException;
 import java.sql.SQLException;
+import java.util.regex.Pattern;
 
 @WebServlet("/auth")
 public class AuthenticationServlet extends HttpServlet {
 
     private AuthService authService;
+
+    private static final Pattern GMAIL_PATTERN =
+            Pattern.compile("^[A-Za-z0-9._%+-]+@gmail\\.com$");
 
     @Override
     public void init() throws ServletException {
@@ -64,6 +68,41 @@ public class AuthenticationServlet extends HttpServlet {
         String email = request.getParameter("email");
         String password = request.getParameter("password");
 
+        // Normalize email
+        if (email != null) {
+            email = email.trim().toLowerCase();
+        }
+
+        // Gmail-only validation
+        if (email == null || !GMAIL_PATTERN.matcher(email).matches()) {
+
+            request.setAttribute(
+                    "error",
+                    "Please use a valid Gmail address ending in @gmail.com."
+            );
+
+            request.getRequestDispatcher(
+                    "/pages/login.jsp"
+            ).forward(request, response);
+
+            return;
+        }
+
+        // Validate password input
+        if (password == null || password.trim().isEmpty()) {
+
+            request.setAttribute(
+                    "error",
+                    "Please enter your password."
+            );
+
+            request.getRequestDispatcher(
+                    "/pages/login.jsp"
+            ).forward(request, response);
+
+            return;
+        }
+
         try {
 
             User user = authService.login(email, password);
@@ -73,7 +112,7 @@ public class AuthenticationServlet extends HttpServlet {
 
                 request.setAttribute(
                         "error",
-                        "Invalid email or password."
+                        "Invalid Gmail address or password."
                 );
 
                 request.getRequestDispatcher(
@@ -81,6 +120,13 @@ public class AuthenticationServlet extends HttpServlet {
                 ).forward(request, response);
 
                 return;
+            }
+
+            // Prevent session fixation
+            HttpSession oldSession = request.getSession(false);
+
+            if (oldSession != null) {
+                oldSession.invalidate();
             }
 
             // Login successful
@@ -91,19 +137,17 @@ public class AuthenticationServlet extends HttpServlet {
             session.setAttribute("userName", user.getName());
             session.setAttribute("userRole", user.getRole());
 
-            // Redirect based on role
+            // Redirect after successful login
             if ("admin".equalsIgnoreCase(user.getRole())) {
 
                 response.sendRedirect(
-                        request.getContextPath() +
-                        "/pages/admin.jsp"
+                        request.getContextPath() + "/pages/admin.jsp"
                 );
 
             } else {
 
                 response.sendRedirect(
-                        request.getContextPath() +
-                        "/pages/dashboard.jsp"
+                        request.getContextPath() + "/"
                 );
             }
 
@@ -120,7 +164,10 @@ public class AuthenticationServlet extends HttpServlet {
 
         } catch (SQLException e) {
 
-            e.printStackTrace();
+            getServletContext().log(
+                    "Authentication database error",
+                    e
+            );
 
             request.setAttribute(
                     "error",

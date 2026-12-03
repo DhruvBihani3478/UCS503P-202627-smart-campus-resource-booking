@@ -1,3 +1,4 @@
+
 import {
   LayoutDashboard,
   CalendarDays,
@@ -5,15 +6,30 @@ import {
   ClipboardList,
   Bell,
   UserCircle,
-  Settings
+  Settings,
+  LogOut,
+  GraduationCap
 } from "lucide-react"
 
 import {
-  BrowserRouter,
+  HashRouter,
   Routes,
   Route,
-  NavLink
+  NavLink,
+  Navigate,
+  Outlet,
+  useNavigate
 } from "react-router-dom"
+
+import {
+  AuthProvider,
+  useAuth
+} from "./src/context/AuthContext"
+
+import {
+  SignIn,
+  Register
+} from "./pages/AuthPages"
 
 import Dashboard from "./pages/Dashboard"
 import Resources from "./pages/Resources"
@@ -25,7 +41,61 @@ import Profile from "./pages/Profile"
 import ResourceDetails from "./pages/ResourceDetails"
 import BookResource from "./pages/BookResource"
 
+
+// ===============================
+// Protected Route
+// ===============================
+
+function ProtectedRoute() {
+  const { user, loading } = useAuth()
+
+  if (loading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-slate-50">
+        <div className="text-center">
+          <div className="w-12 h-12 border-4 border-blue-600 border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
+
+          <p className="text-slate-500">
+            Checking your session...
+          </p>
+        </div>
+      </div>
+    )
+  }
+
+  return user ? <Outlet /> : <Navigate to="/login" replace />
+}
+
+
+// ===============================
+// Public Route
+// ===============================
+
+function PublicRoute() {
+  const { user, loading } = useAuth()
+
+  if (loading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-slate-50">
+        <p className="text-slate-500">
+          Loading...
+        </p>
+      </div>
+    )
+  }
+
+  return user ? <Navigate to="/" replace /> : <Outlet />
+}
+
+
+// ===============================
+// Main Layout
+// ===============================
+
 function Layout() {
+  const { user, logout } = useAuth()
+  const navigate = useNavigate()
+
   const navItems = [
     {
       name: "Dashboard",
@@ -54,19 +124,36 @@ function Layout() {
     }
   ]
 
+  const displayName = user?.name || user?.email || "Student"
+
+  const initials = displayName
+    .split(" ")
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0].toUpperCase())
+    .join("")
+
+  async function handleLogout() {
+    try {
+      await logout()
+    } finally {
+      navigate("/login", { replace: true })
+    }
+  }
+
   return (
     <div className="min-h-screen bg-slate-50 flex">
 
       {/* Sidebar */}
 
-      <aside className="w-64 bg-slate-950 text-white flex flex-col">
+      <aside className="w-64 bg-slate-950 text-white flex flex-col shrink-0">
 
         {/* Logo */}
 
         <div className="h-20 flex items-center px-6 border-b border-slate-800">
 
-          <div className="w-10 h-10 bg-blue-600 rounded-xl flex items-center justify-center font-bold">
-            RH
+          <div className="w-10 h-10 bg-blue-600 rounded-xl flex items-center justify-center">
+            <GraduationCap size={24} />
           </div>
 
           <div className="ml-3">
@@ -87,29 +174,26 @@ function Layout() {
         <nav className="flex-1 px-4 py-6 space-y-2">
 
           {navItems.map((item) => {
-
             const Icon = item.icon
 
             return (
               <NavLink
                 key={item.name}
                 to={item.path}
+                end={item.path === "/"}
                 className={({ isActive }) =>
-                  `w-full flex items-center gap-3 px-4 py-3 rounded-xl transition ${
+                  `flex items-center gap-3 px-4 py-3 rounded-xl transition ${
                     isActive
-                      ? "bg-blue-600 text-white"
-                      : "text-slate-300 hover:bg-slate-800"
+                      ? "bg-blue-600 text-white shadow-lg shadow-blue-950/30"
+                      : "text-slate-300 hover:bg-slate-800 hover:text-white"
                   }`
                 }
               >
-
                 <Icon size={20} />
 
-                {item.name}
-
+                <span>{item.name}</span>
               </NavLink>
             )
-
           })}
 
         </nav>
@@ -122,10 +206,10 @@ function Layout() {
           <NavLink
             to="/settings"
             className={({ isActive }) =>
-              `w-full flex items-center gap-3 px-4 py-3 rounded-xl transition ${
+              `flex items-center gap-3 px-4 py-3 rounded-xl transition ${
                 isActive
                   ? "bg-blue-600 text-white"
-                  : "text-slate-300 hover:bg-slate-800"
+                  : "text-slate-300 hover:bg-slate-800 hover:text-white"
               }`
             }
           >
@@ -133,20 +217,27 @@ function Layout() {
             Settings
           </NavLink>
 
-
           <NavLink
             to="/profile"
             className={({ isActive }) =>
-              `w-full flex items-center gap-3 px-4 py-3 rounded-xl transition ${
+              `flex items-center gap-3 px-4 py-3 rounded-xl transition ${
                 isActive
                   ? "bg-blue-600 text-white"
-                  : "text-slate-300 hover:bg-slate-800"
+                  : "text-slate-300 hover:bg-slate-800 hover:text-white"
               }`
             }
           >
             <UserCircle size={20} />
             Profile
           </NavLink>
+
+          <button
+            onClick={handleLogout}
+            className="w-full flex items-center gap-3 px-4 py-3 rounded-xl text-slate-300 hover:bg-red-500/10 hover:text-red-400 transition"
+          >
+            <LogOut size={20} />
+            Sign out
+          </button>
 
         </div>
 
@@ -155,14 +246,13 @@ function Layout() {
 
       {/* Main Content */}
 
-      <main className="flex-1">
+      <main className="flex-1 min-w-0">
 
         {/* Top Bar */}
 
-        <header className="h-20 bg-white border-b border-slate-200 flex items-center justify-between px-8">
+        <header className="min-h-20 bg-white border-b border-slate-200 flex items-center justify-between px-5 lg:px-8 py-4">
 
           <div>
-
             <h2 className="text-xl font-semibold text-slate-900">
               Resource Hub
             </h2>
@@ -170,42 +260,27 @@ function Layout() {
             <p className="text-sm text-slate-500">
               Campus Resource Booking System
             </p>
-
           </div>
 
 
-          {/* User */}
+          {/* Logged-in User */}
 
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-3">
 
-            <button className="relative w-10 h-10 rounded-full hover:bg-slate-100 flex items-center justify-center">
-
-              <Bell
-                size={20}
-                className="text-slate-600"
-              />
-
-              <span className="absolute top-2 right-2 w-2 h-2 bg-red-500 rounded-full"></span>
-
-            </button>
-
-
-            <div className="flex items-center gap-3 pl-4 border-l border-slate-200">
+            <div className="hidden sm:flex items-center gap-3 pl-4 border-l border-slate-200">
 
               <div className="w-10 h-10 rounded-full bg-blue-100 flex items-center justify-center text-blue-700 font-semibold">
-                AS
+                {initials || "S"}
               </div>
 
-              <div>
-
-                <p className="text-sm font-semibold text-slate-900">
-                  Aditya
+              <div className="max-w-48">
+                <p className="text-sm font-semibold text-slate-900 truncate">
+                  {displayName}
                 </p>
 
-                <p className="text-xs text-slate-500">
-                  Student
+                <p className="text-xs text-slate-500 truncate">
+                  {user?.email || "Student"}
                 </p>
-
               </div>
 
             </div>
@@ -215,55 +290,11 @@ function Layout() {
         </header>
 
 
-        {/* Page */}
+        {/* Page Content */}
 
-        <section className="p-8">
+        <section className="p-4 sm:p-6 lg:p-8">
 
-          <Routes>
-            <Route
-              path="/resources/101"
-              element={<ResourceDetails />}
-            />
-            <Route
-              path="/"
-              element={<Dashboard />}
-            />
-            <Route
-  path="/book/:id"
-  element={<BookResource />}
-/>
-
-            <Route
-              path="/resources"
-              element={<Resources />}
-            />
-
-            <Route
-              path="/bookings"
-              element={<MyBookings />}
-            />
-
-            <Route
-              path="/calendar"
-              element={<Calendar />}
-            />
-
-            <Route
-              path="/notifications"
-              element={<Notifications />}
-            />
-
-            <Route
-              path="/settings"
-              element={<SettingsPage />}
-            />
-
-            <Route
-              path="/profile"
-              element={<Profile />}
-            />
-
-          </Routes>
+          <Outlet />
 
         </section>
 
@@ -274,11 +305,97 @@ function Layout() {
 }
 
 
+// ===============================
+// App Routes
+// ===============================
+
 function App() {
   return (
-    <BrowserRouter>
-      <Layout />
-    </BrowserRouter>
+    <HashRouter>
+      <AuthProvider>
+
+        <Routes>
+
+          {/* Login and Registration */}
+
+          <Route
+            path="/login"
+            element={<SignIn />}
+          />
+
+          <Route
+            path="/register"
+            element={<Register />}
+          />
+
+
+          {/* Protected Campus Pages */}
+
+          <Route element={<ProtectedRoute />}>
+
+            <Route element={<Layout />}>
+
+              <Route
+                index
+                element={<Dashboard />}
+              />
+
+              <Route
+                path="resources"
+                element={<Resources />}
+              />
+
+              <Route
+                path="resources/:id"
+                element={<ResourceDetails />}
+              />
+
+              <Route
+                path="/book/:id"
+                element={<BookResource />}
+              />
+
+              <Route
+                path="bookings"
+                element={<MyBookings />}
+              />
+
+              <Route
+                path="calendar"
+                element={<Calendar />}
+              />
+
+              <Route
+                path="notifications"
+                element={<Notifications />}
+              />
+
+              <Route
+                path="settings"
+                element={<SettingsPage />}
+              />
+
+              <Route
+                path="profile"
+                element={<Profile />}
+              />
+
+            </Route>
+
+          </Route>
+
+
+          {/* Unknown Page */}
+
+          <Route
+            path="*"
+            element={<Navigate to="/" replace />}
+          />
+
+        </Routes>
+
+      </AuthProvider>
+    </HashRouter>
   )
 }
 

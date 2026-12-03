@@ -54,10 +54,12 @@
     </dependencies>
 
     <build>
+
         <finalName>smart-campus-resource-booking</finalName>
 
         <plugins>
 
+            <!-- Java Compiler -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-compiler-plugin</artifactId>
@@ -68,13 +70,22 @@
                 </configuration>
             </plugin>
 
+            <!-- WAR Packaging -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-war-plugin</artifactId>
                 <version>3.4.0</version>
+                <configuration>
+                    <packagingExcludes>
+                        node_modules/**,
+                        **/node_modules/**,
+                        **/.git/**
+                    </packagingExcludes>
+                </configuration>
             </plugin>
 
         </plugins>
+
     </build>
 
 </project>

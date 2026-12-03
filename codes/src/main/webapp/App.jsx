@@ -1,285 +1,309 @@
-import {
-  LayoutDashboard,
-  CalendarDays,
-  Building2,
-  ClipboardList,
-  Bell,
-  UserCircle,
-  Settings
-} from "lucide-react"
 
+import React from "react";
 import {
-  BrowserRouter,
+  HashRouter,
   Routes,
   Route,
-  NavLink
-} from "react-router-dom"
+  NavLink,
+  Navigate,
+  Outlet,
+  useLocation,
+  Link,
+} from "react-router-dom";
 
-import Dashboard from "./pages/Dashboard"
-import Resources from "./pages/Resources"
-import MyBookings from "./pages/MyBookings"
-import Calendar from "./pages/Calendar"
-import Notifications from "./pages/Notifications"
-import SettingsPage from "./pages/Settings"
-import Profile from "./pages/Profile"
-import ResourceDetails from "./pages/ResourceDetails"
-import BookResource from "./pages/BookResource"
+import Dashboard from "./pages/Dashboard";
+import Resources from "./pages/Resources";
+import MyBookings from "./pages/MyBookings";
+import Calendar from "./pages/Calendar";
+import Notifications from "./pages/Notifications";
+import Settings from "./pages/Settings";
+import Profile from "./pages/Profile";
+import ResourceDetails from "./pages/ResourceDetails";
+import BookResource from "./pages/BookResource";
 
-function Layout() {
+// All main pages share this layout and navigation.
+function MainLayout() {
+  const location = useLocation();
+
   const navItems = [
-    {
-      name: "Dashboard",
-      path: "/",
-      icon: LayoutDashboard
-    },
-    {
-      name: "Resources",
-      path: "/resources",
-      icon: Building2
-    },
-    {
-      name: "My Bookings",
-      path: "/bookings",
-      icon: ClipboardList
-    },
-    {
-      name: "Calendar",
-      path: "/calendar",
-      icon: CalendarDays
-    },
-    {
-      name: "Notifications",
-      path: "/notifications",
-      icon: Bell
-    }
-  ]
+    { label: "Dashboard", path: "/", icon: "🏠" },
+    { label: "Resources", path: "/resources", icon: "🏢" },
+    { label: "My Bookings", path: "/bookings", icon: "📅" },
+    { label: "Calendar", path: "/calendar", icon: "🗓️" },
+    { label: "Notifications", path: "/notifications", icon: "🔔" },
+    { label: "Profile", path: "/profile", icon: "👤" },
+    { label: "Settings", path: "/settings", icon: "⚙️" },
+  ];
 
   return (
-    <div className="min-h-screen bg-slate-50 flex">
-
-      {/* Sidebar */}
-
-      <aside className="w-64 bg-slate-950 text-white flex flex-col">
-
-        {/* Logo */}
-
-        <div className="h-20 flex items-center px-6 border-b border-slate-800">
-
-          <div className="w-10 h-10 bg-blue-600 rounded-xl flex items-center justify-center font-bold">
-            RH
+    <div className="app-shell">
+      <aside className="app-sidebar">
+        <div className="app-brand">
+          <span className="brand-icon">🎓</span>
+          <div>
+            <h2>Smart Campus</h2>
+            <small>Resource Booking</small>
           </div>
-
-          <div className="ml-3">
-            <h1 className="font-bold text-lg">
-              Resource Hub
-            </h1>
-
-            <p className="text-xs text-slate-400">
-              Campus Booking
-            </p>
-          </div>
-
         </div>
 
-
-        {/* Navigation */}
-
-        <nav className="flex-1 px-4 py-6 space-y-2">
-
-          {navItems.map((item) => {
-
-            const Icon = item.icon
-
-            return (
-              <NavLink
-                key={item.name}
-                to={item.path}
-                className={({ isActive }) =>
-                  `w-full flex items-center gap-3 px-4 py-3 rounded-xl transition ${
-                    isActive
-                      ? "bg-blue-600 text-white"
-                      : "text-slate-300 hover:bg-slate-800"
-                  }`
-                }
-              >
-
-                <Icon size={20} />
-
-                {item.name}
-
-              </NavLink>
-            )
-
-          })}
-
+        <nav className="app-navigation">
+          {navItems.map((item) => (
+            <NavLink
+              key={item.path}
+              to={item.path}
+              end={item.path === "/"}
+              className={({ isActive }) =>
+                `nav-item ${isActive ? "active" : ""}`
+              }
+            >
+              <span>{item.icon}</span>
+              <span>{item.label}</span>
+            </NavLink>
+          ))}
         </nav>
 
-
-        {/* Bottom Navigation */}
-
-        <div className="px-4 pb-6 space-y-2">
-
-          <NavLink
-            to="/settings"
-            className={({ isActive }) =>
-              `w-full flex items-center gap-3 px-4 py-3 rounded-xl transition ${
-                isActive
-                  ? "bg-blue-600 text-white"
-                  : "text-slate-300 hover:bg-slate-800"
-              }`
-            }
-          >
-            <Settings size={20} />
-            Settings
-          </NavLink>
-
-
-          <NavLink
-            to="/profile"
-            className={({ isActive }) =>
-              `w-full flex items-center gap-3 px-4 py-3 rounded-xl transition ${
-                isActive
-                  ? "bg-blue-600 text-white"
-                  : "text-slate-300 hover:bg-slate-800"
-              }`
-            }
-          >
-            <UserCircle size={20} />
-            Profile
-          </NavLink>
-
+        <div className="sidebar-footer">
+          <Link to="/resources" className="quick-book-link">
+            + Book a Resource
+          </Link>
         </div>
-
       </aside>
 
-
-      {/* Main Content */}
-
-      <main className="flex-1">
-
-        {/* Top Bar */}
-
-        <header className="h-20 bg-white border-b border-slate-200 flex items-center justify-between px-8">
-
+      <div className="app-main">
+        <header className="app-header">
           <div>
-
-            <h2 className="text-xl font-semibold text-slate-900">
-              Resource Hub
-            </h2>
-
-            <p className="text-sm text-slate-500">
-              Campus Resource Booking System
-            </p>
-
+            <h3>Smart Campus Resource Booking</h3>
+            <small>{location.pathname}</small>
           </div>
 
-
-          {/* User */}
-
-          <div className="flex items-center gap-4">
-
-            <button className="relative w-10 h-10 rounded-full hover:bg-slate-100 flex items-center justify-center">
-
-              <Bell
-                size={20}
-                className="text-slate-600"
-              />
-
-              <span className="absolute top-2 right-2 w-2 h-2 bg-red-500 rounded-full"></span>
-
-            </button>
-
-
-            <div className="flex items-center gap-3 pl-4 border-l border-slate-200">
-
-              <div className="w-10 h-10 rounded-full bg-blue-100 flex items-center justify-center text-blue-700 font-semibold">
-                AS
-              </div>
-
-              <div>
-
-                <p className="text-sm font-semibold text-slate-900">
-                  Aditya
-                </p>
-
-                <p className="text-xs text-slate-500">
-                  Student
-                </p>
-
-              </div>
-
-            </div>
-
-          </div>
-
+          <Link to="/profile" className="profile-link">
+            My Profile
+          </Link>
         </header>
 
-
-        {/* Page */}
-
-        <section className="p-8">
-
-          <Routes>
-            <Route
-              path="/resources/101"
-              element={<ResourceDetails />}
-            />
-            <Route
-              path="/"
-              element={<Dashboard />}
-            />
-            <Route
-  path="/book/:id"
-  element={<BookResource />}
-/>
-
-            <Route
-              path="/resources"
-              element={<Resources />}
-            />
-
-            <Route
-              path="/bookings"
-              element={<MyBookings />}
-            />
-
-            <Route
-              path="/calendar"
-              element={<Calendar />}
-            />
-
-            <Route
-              path="/notifications"
-              element={<Notifications />}
-            />
-
-            <Route
-              path="/settings"
-              element={<SettingsPage />}
-            />
-
-            <Route
-              path="/profile"
-              element={<Profile />}
-            />
-
-          </Routes>
-
-        </section>
-
-      </main>
-
+        <main className="app-content">
+          <Outlet />
+        </main>
+      </div>
     </div>
-  )
+  );
 }
 
-
-function App() {
+function NotFound() {
   return (
-    <BrowserRouter>
-      <Layout />
-    </BrowserRouter>
-  )
+    <div className="not-found">
+      <h2>Page not found</h2>
+      <p>The page you requested does not exist.</p>
+      <Link to="/">Return to Dashboard</Link>
+    </div>
+  );
 }
 
-export default App
+export default function App() {
+  return (
+    <HashRouter>
+      <style>{`
+        * {
+          box-sizing: border-box;
+        }
+
+        body {
+          margin: 0;
+          font-family: Arial, Helvetica, sans-serif;
+          background: #f4f6fb;
+          color: #1f2937;
+        }
+
+        .app-shell {
+          display: flex;
+          min-height: 100vh;
+        }
+
+        .app-sidebar {
+          width: 250px;
+          flex-shrink: 0;
+          background: #172554;
+          color: white;
+          display: flex;
+          flex-direction: column;
+          padding: 22px 14px;
+        }
+
+        .app-brand {
+          display: flex;
+          align-items: center;
+          gap: 12px;
+          padding: 0 10px 28px;
+        }
+
+        .brand-icon {
+          font-size: 30px;
+        }
+
+        .app-brand h2 {
+          margin: 0;
+          font-size: 18px;
+        }
+
+        .app-brand small {
+          display: block;
+          margin-top: 4px;
+          color: #cbd5e1;
+        }
+
+        .app-navigation {
+          display: flex;
+          flex-direction: column;
+          gap: 7px;
+        }
+
+        .nav-item {
+          display: flex;
+          align-items: center;
+          gap: 12px;
+          padding: 13px 14px;
+          border-radius: 9px;
+          color: #dbeafe;
+          text-decoration: none;
+          transition: background 0.15s;
+        }
+
+        .nav-item:hover {
+          background: #263a70;
+        }
+
+        .nav-item.active {
+          background: #3b82f6;
+          color: white;
+        }
+
+        .sidebar-footer {
+          margin-top: auto;
+          padding: 18px 6px 0;
+        }
+
+        .quick-book-link {
+          display: block;
+          text-align: center;
+          padding: 12px;
+          border-radius: 9px;
+          background: #ffffff;
+          color: #1d4ed8;
+          font-weight: 600;
+          text-decoration: none;
+        }
+
+        .app-main {
+          min-width: 0;
+          flex: 1;
+          display: flex;
+          flex-direction: column;
+        }
+
+        .app-header {
+          min-height: 76px;
+          background: white;
+          border-bottom: 1px solid #e5e7eb;
+          padding: 16px 28px;
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 16px;
+        }
+
+        .app-header h3 {
+          margin: 0;
+          font-size: 18px;
+        }
+
+        .app-header small {
+          display: block;
+          margin-top: 5px;
+          color: #64748b;
+        }
+
+        .profile-link {
+          color: #2563eb;
+          text-decoration: none;
+          font-weight: 600;
+        }
+
+        .app-content {
+          padding: 26px;
+          flex: 1;
+          min-width: 0;
+        }
+
+        .not-found {
+          background: white;
+          border-radius: 12px;
+          padding: 28px;
+        }
+
+        .not-found a {
+          color: #2563eb;
+        }
+
+        @media (max-width: 760px) {
+          .app-shell {
+            flex-direction: column;
+          }
+
+          .app-sidebar {
+            width: 100%;
+            padding: 12px;
+          }
+
+          .app-brand {
+            padding: 5px 8px 14px;
+          }
+
+          .app-navigation {
+            flex-direction: row;
+            overflow-x: auto;
+            padding-bottom: 6px;
+          }
+
+          .nav-item {
+            white-space: nowrap;
+            padding: 10px 12px;
+          }
+
+          .sidebar-footer {
+            display: none;
+          }
+
+          .app-header {
+            padding: 14px 18px;
+          }
+
+          .app-content {
+            padding: 16px;
+          }
+        }
+      `}</style>
+
+      <Routes>
+        <Route element={<MainLayout />}>
+          <Route index element={<Dashboard />} />
+
+          <Route path="resources" element={<Resources />} />
+          <Route
+            path="resources/:id"
+            element={<ResourceDetails />}
+          />
+
+          <Route path="book/:id" element={<BookResource />} />
+
+          <Route path="bookings" element={<MyBookings />} />
+          <Route path="calendar" element={<Calendar />} />
+          <Route path="notifications" element={<Notifications />} />
+          <Route path="profile" element={<Profile />} />
+          <Route path="settings" element={<Settings />} />
+
+          <Route path="*" element={<NotFound />} />
+        </Route>
+      </Routes>
+    </HashRouter>
+  );
+}
